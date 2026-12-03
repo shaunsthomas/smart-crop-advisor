@@ -14,6 +14,9 @@ ENV/
 # Streamlit
 .streamlit/
 
+# Database
+*.db
+
 # OS
 Thumbs.db
 .DS_Store
