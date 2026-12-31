@@ -4,6 +4,32 @@ import joblib
 from soil_health import diagnose_soil
 from db import save_prediction, get_history, clear_history
 from analytics import load_clean_crop_data, load_clean_yield_data, get_overview_metrics, get_state_yield_summary
+from train_crop import train_crop_model
+from train_fertilizer import train_fertilizer_model
+from train_yield import train_yield_model
+
+# Maps Crop Recommendation labels to matching names in Fertilizer & Yield datasets
+CROP_TO_FERTILIZER = {
+    "Rice": "Paddy",
+    "Chickpea": "Pulses",
+    "Blackgram": "Pulses",
+    "Kidneybeans": "Pulses",
+    "Lentil": "Pulses",
+    "Mothbeans": "Pulses",
+    "Mungbean": "Pulses",
+    "Pigeonpeas": "Pulses",
+}
+
+CROP_TO_YIELD = {
+    "Cotton": "Cotton(Lint)",
+    "Chickpea": "Gram",
+    "Blackgram": "Urad",
+    "Mungbean": "Moong(Green Gram)",
+    "Lentil": "Masoor",
+    "Pigeonpeas": "Arhar/Tur",
+    "Kidneybeans": "Other Kharif Pulses",
+    "Mothbeans": "Moth",
+}
 
 # 1. Page Configuration
 st.set_page_config(page_title="Smart Crop, Soil & Fertilizer Advisor", page_icon="🌾", layout="wide")
@@ -12,14 +38,26 @@ st.title("🌾 Smart Crop, Soil & Fertilizer Yield Advisor")
 st.write("An AI-powered decision support system for precision agriculture.")
 st.write("---")
 
-# 2. Load Models and Encoders
+# 2. Load Models and Encoders (auto-retrain if sklearn version differs on cloud)
 @st.cache_resource
 def load_all_models():
-    crop_m = joblib.load("models/crop_model.pkl")
-    fert_m = joblib.load("models/fertilizer_model.pkl")
-    fert_enc = joblib.load("models/fertilizer_encoders.pkl")
-    yield_m = joblib.load("models/yield_model.pkl")
-    yield_enc = joblib.load("models/yield_encoders.pkl")
+    try:
+        crop_m = joblib.load("models/crop_model.pkl")
+    except Exception:
+        crop_m = train_crop_model()
+
+    try:
+        fert_m = joblib.load("models/fertilizer_model.pkl")
+        fert_enc = joblib.load("models/fertilizer_encoders.pkl")
+    except Exception:
+        fert_m, fert_enc = train_fertilizer_model()
+
+    try:
+        yield_m = joblib.load("models/yield_model.pkl")
+        yield_enc = joblib.load("models/yield_encoders.pkl")
+    except Exception:
+        yield_m, yield_enc = train_yield_model()
+
     return crop_m, fert_m, fert_enc, yield_m, yield_enc
 
 crop_model, fert_model, fert_encoders, yield_model, yield_encoders = load_all_models()
@@ -77,7 +115,8 @@ with tab1:
         # B. Predict Fertilizer
         soil_code = fert_encoders['soil_encoder'].transform([soil_type])[0]
         fert_crop_classes = fert_encoders['crop_encoder'].classes_
-        target_crop = recommended_crop if recommended_crop in fert_crop_classes else fert_crop_classes[0]
+        mapped_fert_crop = CROP_TO_FERTILIZER.get(recommended_crop, recommended_crop)
+        target_crop = mapped_fert_crop if mapped_fert_crop in fert_crop_classes else fert_crop_classes[0]
         crop_code = fert_encoders['crop_encoder'].transform([target_crop])[0]
         
         fert_input = pd.DataFrame([{
@@ -90,7 +129,8 @@ with tab1:
 
         # C. Predict Yield
         yield_crop_classes = yield_encoders['crops']
-        y_crop = recommended_crop if recommended_crop in yield_crop_classes else yield_crop_classes[0]
+        mapped_yield_crop = CROP_TO_YIELD.get(recommended_crop, recommended_crop)
+        y_crop = mapped_yield_crop if mapped_yield_crop in yield_crop_classes else yield_crop_classes[0]
         
         y_crop_code = yield_encoders['crop_encoder'].transform([y_crop])[0]
         y_season_code = yield_encoders['season_encoder'].transform([season])[0]
