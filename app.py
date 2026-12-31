@@ -4,9 +4,7 @@ import joblib
 from soil_health import diagnose_soil
 from db import save_prediction, get_history, clear_history
 from analytics import load_clean_crop_data, load_clean_yield_data, get_overview_metrics, get_state_yield_summary
-from train_crop import train_crop_model
-from train_fertilizer import train_fertilizer_model
-from train_yield import train_yield_model
+from model_loader import load_or_train_all
 
 # Maps Crop Recommendation labels to matching names in Fertilizer & Yield datasets
 CROP_TO_FERTILIZER = {
@@ -41,24 +39,7 @@ st.write("---")
 # 2. Load Models and Encoders (auto-retrain if sklearn version differs on cloud)
 @st.cache_resource
 def load_all_models():
-    try:
-        crop_m = joblib.load("models/crop_model.pkl")
-    except Exception:
-        crop_m = train_crop_model()
-
-    try:
-        fert_m = joblib.load("models/fertilizer_model.pkl")
-        fert_enc = joblib.load("models/fertilizer_encoders.pkl")
-    except Exception:
-        fert_m, fert_enc = train_fertilizer_model()
-
-    try:
-        yield_m = joblib.load("models/yield_model.pkl")
-        yield_enc = joblib.load("models/yield_encoders.pkl")
-    except Exception:
-        yield_m, yield_enc = train_yield_model()
-
-    return crop_m, fert_m, fert_enc, yield_m, yield_enc
+    return load_or_train_all()
 
 crop_model, fert_model, fert_encoders, yield_model, yield_encoders = load_all_models()
 tab1, tab2, tab3 = st.tabs([
